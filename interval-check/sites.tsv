@@ -1,0 +1,11 @@
+# ESCO / site registry for the interval import pipeline.
+# Tab-separated: site<TAB>syncthing_replicas_folder<TAB>normaliser_ini<TAB>intervals_prefix<TAB>esco_code
+# Add new ESCOs here rather than editing scripts.
+#
+# syncthing_folder   folder name under $SYNCTHING that holds replicas/ and intervals/
+# ini                normaliser config file in smip-normaliser/testbed/
+# prefix             prefix of the produced interval files (waterlilies/hazelmead)
+# esco               esco code as used in flows.escos
+site	syncthing_folder	ini	prefix	esco
+wlce	WLCE	normaliser-wlce.ini	waterlilies	wlce
+hmce	HMCE	normaliser-hmce.ini	hazelmead	hmce

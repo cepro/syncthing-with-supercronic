@@ -38,6 +38,35 @@ Logs go to stdout which ends up on Papertrail at:
 
 TODO: These logs need to be parsed properly by our fly-log-shipper instance.
 
+## Daily interval check
+
+At 07:00 UTC, supercronic runs `/app/interval-check/daily-interval-check.py`.
+It looks at the HMCE and WLCE replica files for two problems:
+
+- **Late files:** new days for a meter in a month that has already been
+  imported. These come with a `rerun_needed` line, e.g. "re-run hmce 2026-10".
+- **Quiet meters:** a meter that has had no file for 3+ days. It's reported
+  once when it goes quiet and once when it comes back. If most of a site goes
+  quiet at once, one `site_quiet` line is printed instead.
+
+It is read-only and needs no DB. Each finding is one JSON line with
+`"event":"interval_check"`. The job writes its stdout straight to the
+container's stdout (`/proc/1/fd/1`), so the lines reach Loki as JSON with their
+own fields. If the output went through supercronic, it would be wrapped in
+supercronic's logfmt.
+
+```logql
+{fly_app_name="simt-syncthing-with-cron"} | event="interval_check"
+```
+
+Its state is kept in `/var/syncthing/.interval-check/state.json`. The first run
+only records what's there and reports no late files.
+
+The code is maintained in `pythonutils/IntervalsImportProcess`. Don't edit the
+copies in `interval-check/` here. To update them, run
+`interval-check/sync-from-pythonutils.sh`, then rebuild and deploy. When a site
+is added to `sites.tsv`, re-sync as well.
+
 ## Log in to the Host
 
 ```sh

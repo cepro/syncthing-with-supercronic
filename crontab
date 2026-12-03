@@ -3,3 +3,10 @@
 
 # Profile downloads - WLCE every 2 hours at :00, offset by 1 hour
 0 1-23/2 * * * profile_download --config /app/config/config.daily-wlce.properties 2>&1
+
+# Daily interval check - late replica files for already-imported months, and
+# quiet meters. Read-only, no DB. Its stdout is one JSON line per finding; it
+# goes straight to the container stdout (not through supercronic's logfmt
+# wrapper) so fly-log-shipper's loki_json parses the fields. State is kept in
+# /var/syncthing/.interval-check/state.json.
+0 7 * * * SYNCTHING=/var/syncthing python3 /app/interval-check/daily-interval-check.py > /proc/1/fd/1
