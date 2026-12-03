@@ -44,6 +44,10 @@ ENV PUID=1000 PGID=1000 HOME=/var/syncthing
 COPY config.daily-hmce.properties /app/config/
 COPY config.daily-wlce.properties /app/config/
 
+# Daily interval check (late replica files, quiet meters). Copied from
+# pythonutils/IntervalsImportProcess by interval-check/sync-from-pythonutils.sh.
+COPY interval-check /app/interval-check
+
 # Supervisor
 
 RUN mkdir -p /var/log/supervisor
