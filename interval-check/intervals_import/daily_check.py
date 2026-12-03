@@ -11,7 +11,10 @@ Two findings the monthly import on the 3rd can't see:
 "New since the last run" is a diff against a small JSON state file, not file
 mtimes: profile_download rewrites files it already has, so mtimes change without
 new data. The state keeps, per site, the meter days seen for each imported month
-in the lookback window, and the meters currently reported as quiet.
+in the lookback window, the meters whose next-month day-1 closing reads have
+arrived for each month, and the meters currently reported as quiet. A late
+closing read requests a re-run of the preceding month, even if its own month
+has not been imported yet.
 
 A month counts as imported from `import_day` of the following month (the monthly
 run is on the 3rd). The first time a month enters the window it is only recorded
@@ -61,9 +64,10 @@ def check_site(site, replicas, state, today, *, lookback_months=6, import_day=3,
 
     # --- late files -------------------------------------------------------------
     prev_months = state.get("months", {})
-    new_months, late_months, baselined = {}, [], []
+    prev_closing = state.get("closing_reads", {})
+    new_months, new_closing, late_months, baselined = {}, {}, [], []
     for ym in months:
-        first, last, _ = month_bounds(ym)
+        first, last, nxt = month_bounds(ym)
         current = {}
         for meter, ds in days.items():
             dom = {d.day for d in ds if first <= d <= last}
@@ -72,6 +76,7 @@ def check_site(site, replicas, state, today, *, lookback_months=6, import_day=3,
         if ym not in prev_months:
             baselined.append(ym)
             new_months[ym] = {m: sorted(v) for m, v in sorted(current.items())}
+            new_closing[ym] = sorted(m for m in current if nxt in days.get(m, ()))
             continue
         prev = {m: set(v) for m, v in prev_months[ym].items()}
         late = {}
@@ -85,15 +90,26 @@ def check_site(site, replicas, state, today, *, lookback_months=6, import_day=3,
         for meter, dom in current.items():
             merged.setdefault(meter, set()).update(dom)
         new_months[ym] = {m: sorted(v) for m, v in sorted(merged.items())}
-        if late:
+        # Next month's midnight closes this month's 23:30 interval. Track its
+        # arrival separately, including when the next month is not imported yet.
+        # Older state files baseline this new dependency on their first run.
+        closing = {m for m in merged if nxt in days.get(m, ())}
+        previous_closing = set(prev_closing.get(ym, ()))
+        late_closing = closing - previous_closing if ym in prev_closing else set()
+        new_closing[ym] = sorted(previous_closing | closing)
+        if late or late_closing:
             late_months.append(ym)
             for meter, added in late.items():
                 findings.append({**base, "kind": "late_files", "month": ym,
                                  "meter": meter, "days": day_ranges(
                                      [date(first.year, first.month, d) for d in added]),
                                  "n_days": len(added)})
+            for meter in sorted(late_closing):
+                findings.append({**base, "kind": "late_files", "month": ym,
+                                 "meter": meter, "days": "01", "n_days": 1,
+                                 "closing_read": f"{nxt}"})
             findings.append({**base, "kind": "rerun_needed", "month": ym,
-                             "meters": sorted(late),
+                             "meters": sorted(set(late) | late_closing),
                              "action": f"re-run {site} {ym}"})
 
     # --- quiet meters -----------------------------------------------------------
@@ -127,4 +143,4 @@ def check_site(site, replicas, state, today, *, lookback_months=6, import_day=3,
     findings.append({**base, "kind": "summary", "date": f"{today}",
                      "meters_active": len(newest), "quiet": len(new_quiet),
                      "late_months": late_months, "baselined": baselined})
-    return findings, {"months": new_months, "quiet": new_quiet}
+    return findings, {"months": new_months, "closing_reads": new_closing, "quiet": new_quiet}
