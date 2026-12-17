@@ -1,0 +1,28 @@
+# sshd for the interval import worker only (design-scheduled-import-fly.md,
+# "Private transfer"). Listens on the box's Fly private (6PN) address, port
+# 2222 (start-sshd.sh adds ListenAddress); never exposed through a Fly
+# service. Two keys, both forced to rrsync (authorized_keys).
+Port 2222
+HostKey /var/syncthing/interval-import/ssh/ssh_host_ed25519_key
+AuthorizedKeysFile /etc/ssh/interval_authorized_keys
+AllowUsers interval
+PermitRootLogin no
+PubkeyAuthentication yes
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+UsePAM no
+AllowTcpForwarding no
+AllowStreamLocalForwarding no
+AllowAgentForwarding no
+X11Forwarding no
+PermitTunnel no
+PermitUserRC no
+PermitUserEnvironment no
+DisableForwarding yes
+StrictModes yes
+MaxAuthTries 3
+MaxSessions 2
+LoginGraceTime 30
+ClientAliveInterval 30
+PidFile /run/sshd-interval.pid
+LogLevel INFO

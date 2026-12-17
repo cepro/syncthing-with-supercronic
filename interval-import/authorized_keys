@@ -1,0 +1,8 @@
+# The interval import worker's two keys (simt-interval-import app secrets
+# BOX_READ_KEY / BOX_WRITE_KEY), design-scheduled-import-fly.md "Private
+# transfer". Both: restrict, only from the org's Fly private network
+# (fdaa:1b:d2fd::/48), forced rrsync. Never rooted at /var/syncthing, which
+# holds Syncthing's configuration and device key. rrsync's shebang is
+# /usr/bin/python3, absent from python:slim, hence the explicit interpreter.
+restrict,from="fdaa:1b:d2fd::/48",command="/usr/local/bin/python3 /usr/bin/rrsync -ro /var/syncthing/interval-import/requests" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEWPPazdwl+fwo7/ClihzEZLAP/4e4PA6fFzhPNif9BZ interval-import-worker-read
+restrict,from="fdaa:1b:d2fd::/48",command="/usr/local/bin/python3 /usr/bin/rrsync -wo -no-del /var/syncthing/interval-import/inbound" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIO7GJMAbOPSsbhBfEe3z1Q0NHSvKTl0uvmjGNQDXDMY1 interval-import-worker-write

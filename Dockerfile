@@ -1,6 +1,6 @@
 FROM python:3.13-slim
 
-RUN apt-get update && apt-get install -y --no-install-recommends supervisor curl && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends supervisor curl openssh-server rsync && rm -rf /var/lib/apt/lists/*
 
 # simt-emlite profile downloader
 ARG SIMT_EMLITE_VERSION=1.2.12
@@ -43,6 +43,17 @@ ENV PUID=1000 PGID=1000 HOME=/var/syncthing
 # Profile download config files
 COPY config.daily-hmce.properties /app/config/
 COPY config.daily-wlce.properties /app/config/
+
+# Interval import (design-scheduled-import-fly.md in pythonutils): snapshots,
+# the receiver and a private sshd for the worker. The worker's two keys log in
+# as `interval` and are forced to rrsync (interval-import/authorized_keys).
+# The packaged host keys are removed: sshd uses a persistent one on the volume.
+RUN rm -f /etc/ssh/ssh_host_* \
+ && useradd --system --no-create-home --home-dir /var/lib/interval --shell /bin/sh interval \
+ && install -d -m 0755 -o root -g root /var/lib/interval \
+ && usermod -p '*' interval
+COPY interval-import /app/interval-import
+RUN install -m 0644 -o root -g root /app/interval-import/authorized_keys /etc/ssh/interval_authorized_keys
 
 # Supervisor
 
