@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copy the stdlib-only parts of pythonutils/IntervalsImportProcess that the box
-# needs (snapshots, publication manifests) into this image's build context.
+# needs (snapshots, publication manifests, the daily interval check) into this image's build context.
 # The source of truth is pythonutils; don't edit the copies under
 # interval-import/pythonutils/ - change them there and re-run this script.
 #
@@ -14,6 +14,8 @@ DEST="$HERE/pythonutils"
 
 FILES=(
   sites.tsv
+  daily-interval-check.py
+  intervals_import/daily_check.py
   intervals_import/run_monthly.py
   intervals_import/month_replicas.py
   intervals_import/request.py
@@ -31,5 +33,6 @@ for f in "${FILES[@]}"; do
   cp "$SRC/$f" "$DEST/$f"
 done
 rev="$(git -C "$SRC" rev-parse HEAD 2>/dev/null || echo unknown)"
+chmod +x "$DEST/daily-interval-check.py"
 echo "$rev" > "$DEST/SOURCE_REVISION"
 echo "copied ${#FILES[@]} files from $SRC ($rev)"
