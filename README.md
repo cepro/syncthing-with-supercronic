@@ -185,5 +185,5 @@ Its caveats are in the pythonutils import README, "Fly worker".
 manifest code. Refresh it with `interval-import/sync-from-pythonutils.sh`,
 never by editing the copies.
 
-The scheduled start (`30 6 4 * *`) stays commented out in `crontab` until the
-production trial passes.
+The scheduled start runs at 06:30 UTC on the 4th (`30 6 4 * *`) for the
+previous month. It was enabled after the production trial on 2026-12-18.

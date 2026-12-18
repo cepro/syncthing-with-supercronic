@@ -12,6 +12,6 @@
 # through supercronic's logfmt wrapper) so fly-log-shipper parses the fields.
 */5 * * * * python3 /app/interval-import/box.py receive > /proc/1/fd/1 2>&1
 
-# Monthly interval import (previous month, 06:30 UTC on the 4th). Enable after
-# the production trial (design-scheduled-import-fly.md, step 5).
-# 30 6 4 * * python3 /app/interval-import/box.py start --scheduled > /proc/1/fd/1 2>&1
+# Monthly interval import: the previous month, 06:30 UTC on the 4th (enabled
+# after the production trial of 2026-12-18, request 2026-11-rerun-20261218T043423Z).
+30 6 4 * * python3 /app/interval-import/box.py start --scheduled > /proc/1/fd/1 2>&1
