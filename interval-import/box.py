@@ -12,6 +12,8 @@ Design: pythonutils/IntervalsImportProcess/design-scheduled-import-fly.md
     box.py receive                  act on the worker's receipts (cron, every 5 min)
     box.py abandon ID               free the slot of an abandoned request
     box.py status                   the pending request and recent attempts
+    box.py deadline [--month M]     09:00 UTC on the 4th (cron): was the month's
+                                    scheduled import published? logs ok / missed
 
 Layout under /var/syncthing/interval-import (never inside a Syncthing share):
 
@@ -30,7 +32,7 @@ Layout under /var/syncthing/interval-import (never inside a Syncthing share):
 stdout is one JSON event per line (cron sends it to the container's stdout
 for fly-log-shipper/Loki): `interval_import_start`, `interval_import`
 (the worker's receipt), `interval_publish`, `interval_report`,
-`interval_pending`. Shared fields only: request IDs, months, codes, counts.
+`interval_pending`, `interval_deadline`. Shared fields only: request IDs, months, codes, counts.
 """
 
 from __future__ import annotations
@@ -483,6 +485,29 @@ def cmd_abandon(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_deadline(args: argparse.Namespace) -> int:
+    """The missed-deadline check (design: "Reporting and alerts"): one
+    `interval_deadline` event, status ok when the month has a scheduled
+    publication, else missed. A publication after the deadline shows as
+    ok with late=true when this runs again (or by its published_at)."""
+    month = args.month or previous_month()
+    found = []
+    for pub in d("publication").glob("*/published.json"):
+        try:
+            rec = json.loads(pub.read_text())
+        except (OSError, ValueError):
+            continue
+        if rec.get("month") == month and rec.get("trigger") == "scheduled":
+            found.append(rec)
+    if found:
+        rec = min(found, key=lambda r: r.get("published_at") or "")
+        emit("interval_deadline", status="ok", month=month, request_id=rec["request_id"],
+             published_at=rec.get("published_at"))
+        return 0
+    emit("interval_deadline", status="missed", month=month, pending=pending())
+    return 1
+
+
 def cmd_status(_: argparse.Namespace) -> int:
     rid = pending()
     doc: dict[str, Any] = {"pending": rid}
@@ -516,9 +541,11 @@ def main(argv: list[str] | None = None) -> int:
     ab.add_argument("--intervals-committed", action="store_true",
                     help="as the runner's abandon reported (needs a follow-up request)")
     sub.add_parser("status")
+    dl = sub.add_parser("deadline")
+    dl.add_argument("--month", help="default: the previous month")
     args = parser.parse_args(argv)
     return {"init": cmd_init, "start": cmd_start, "receive": cmd_receive,
-            "abandon": cmd_abandon, "status": cmd_status}[args.command](args)
+            "abandon": cmd_abandon, "status": cmd_status, "deadline": cmd_deadline}[args.command](args)
 
 
 if __name__ == "__main__":
