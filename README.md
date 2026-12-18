@@ -189,6 +189,7 @@ python3 /app/interval-import/box.py start --month 2026-11 --sites wlce [--accept
 python3 /app/interval-import/box.py start --retry [--request-id ID] # start the worker again
 python3 /app/interval-import/box.py receive                         # what the */5 cron runs
 python3 /app/interval-import/box.py abandon ID [--intervals-committed]
+python3 /app/interval-import/box.py deadline [--month 2026-11]       # what the 09:00-on-the-4th cron runs
 ```
 
 Each command prints one JSON event per line. A new request is refused while
@@ -219,6 +220,10 @@ Its caveats are in the pythonutils import README, "Fly worker".
 `interval-import/pythonutils/` is a copy of the stdlib-only snapshot,
 manifest and daily-check code. Refresh it with `interval-import/sync-from-pythonutils.sh`,
 never by editing the copies.
+
+At 09:00 UTC on the 4th, `box.py deadline` logs one `interval_deadline` event:
+`ok` if the previous month has a scheduled publication, else `missed`.
+Grafana alerts on `missed` (simt-monitoring, "Interval import" rules).
 
 The scheduled start runs at 06:30 UTC on the 4th (`30 6 4 * *`) for the
 previous month. It was enabled after the production trial on 2026-12-18.
