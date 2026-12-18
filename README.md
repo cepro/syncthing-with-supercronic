@@ -127,3 +127,63 @@ View logs:
 ```sh
 fly logs -a simt-syncthing-with-cron
 ```
+
+## Interval import (box side)
+
+The monthly interval import (design: `pythonutils/IntervalsImportProcess/design-scheduled-import-fly.md`)
+runs on the worker app `simt-interval-import`. This box builds each request's
+snapshot, starts the worker, and publishes its results. Everything lives under
+`/var/syncthing/interval-import/`, which is outside the Syncthing shares:
+
+| Path | What |
+|---|---|
+| `box.lock` | `flock` held by the profile downloads, snapshot builds, the receiver and abandon |
+| `requests/pending` | the pending request ID (one slot) |
+| `requests/<id>/` | the immutable snapshot (replicas, manifest, coverage, request.json) |
+| `inbound/<id>/<attempt>/` | the worker's uploads |
+| `attempts/<id>/<attempt>/` | each attempt, moved out of `inbound/` before it is checked |
+| `publication/<id>/` | `published.json`, `event-emitted` |
+| `abandoned/<id>.json`, `manifests/<site>/<month>.json`, `ssh/` | abandon records, daily-check baselines, sshd host key |
+
+Commands (`fly ssh console -a simt-syncthing-with-cron`):
+
+```sh
+python3 /app/interval-import/box.py status
+python3 /app/interval-import/box.py start --month 2026-11          # snapshot, take the slot, start the worker
+python3 /app/interval-import/box.py start --month 2026-11 --sites wlce [--accept-partial hmce]
+python3 /app/interval-import/box.py start --retry [--request-id ID] # start the worker again
+python3 /app/interval-import/box.py receive                         # what the */5 cron runs
+python3 /app/interval-import/box.py abandon ID [--intervals-committed]
+```
+
+Each command prints one JSON event per line. A new request is refused while
+another is pending. A failed attempt keeps the slot pending: retry it, or
+abandon it after the worker has stopped. For a DB-side abandon, run
+`run-monthly abandon` from a laptop first.
+
+The receiver publishes only a success receipt for the pending request, after
+checking every output's SHA-256. It installs the CSVs into
+`<ESCO>/intervals/` through temporary names, which Syncthing then
+distributes. It then writes the daily-check manifest and `published.json`,
+and frees the slot. A mismatch keeps the slot pending.
+
+`interval-sshd` listens on the Machine's private 6PN address on port 2222
+only, and has no Fly service. The worker's two keys (`interval-import/authorized_keys`)
+are forced to `rrsync`:
+- read-only on `requests/`;
+- write-only, without delete, on `inbound/`;
+- both only from `fdaa:1b:d2fd::/48`.
+
+The host key is generated on the volume at first start and logged as
+`interval-import sshd host key: ...`. The worker's `BOX_KNOWN_HOSTS` secret
+pins it.
+
+`FLY_START_TOKEN` (secret) can only start, stop and signal the worker Machine.
+Its caveats are in the pythonutils import README, "Fly worker".
+
+`interval-import/pythonutils/` is a copy of the stdlib-only snapshot and
+manifest code. Refresh it with `interval-import/sync-from-pythonutils.sh`,
+never by editing the copies.
+
+The scheduled start runs at 06:30 UTC on the 4th (`30 6 4 * *`) for the
+previous month. It was enabled after the production trial on 2026-12-18.

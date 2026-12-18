@@ -1,5 +1,17 @@
+# Profile downloads take the interval import's box lock, so a snapshot never
+# sees a download half-written (the lock's directory is created by
+# interval-sshd's start; `flock` creates the file).
 # Profile downloads - HMCE every 2 hours at :00
-0 */2 * * * profile_download --config /app/config/config.daily-hmce.properties 2>&1
+0 */2 * * * flock /var/syncthing/interval-import/box.lock profile_download --config /app/config/config.daily-hmce.properties 2>&1
 
 # Profile downloads - WLCE every 2 hours at :00, offset by 1 hour
-0 1-23/2 * * * profile_download --config /app/config/config.daily-wlce.properties 2>&1
+0 1-23/2 * * * flock /var/syncthing/interval-import/box.lock profile_download --config /app/config/config.daily-wlce.properties 2>&1
+
+# Interval import receiver: acts on the worker's receipts and publishes the
+# interval CSVs. JSON events go straight to the container's stdout (not
+# through supercronic's logfmt wrapper) so fly-log-shipper parses the fields.
+*/5 * * * * python3 /app/interval-import/box.py receive > /proc/1/fd/1 2>&1
+
+# Monthly interval import: the previous month, 06:30 UTC on the 4th (enabled
+# after the production trial of 2026-12-18, request 2026-11-rerun-20261218T043423Z).
+30 6 4 * * python3 /app/interval-import/box.py start --scheduled > /proc/1/fd/1 2>&1
