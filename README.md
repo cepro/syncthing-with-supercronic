@@ -9,7 +9,7 @@ This server serves 2 purposes:
 
 ## Architecture
 
-- **Syncthing** (v2.1.5): File synchronization. Automatic binary upgrades are disabled so restarts use a version compatible with the persistent configuration.
+- **Syncthing** (v2.2.0): File synchronization. Automatic binary upgrades are disabled so restarts use a version compatible with the persistent configuration.
 - **Supercronic** (v0.2.43): Cron job scheduler with Prometheus metrics
 - **Supervisord**: Process manager that keeps both services running
 
