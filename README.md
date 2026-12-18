@@ -38,6 +38,41 @@ Logs go to stdout which ends up on Papertrail at:
 
 TODO: These logs need to be parsed properly by our fly-log-shipper instance.
 
+## Daily interval check
+
+At 07:00 UTC, supercronic runs
+`/app/interval-import/pythonutils/daily-interval-check.py`. It checks the HMCE
+and WLCE replica files for two problems:
+
+- **Late files:** new days for a meter in a month that has already been
+  imported (`late_files`, `closing_read`), new or changed files for imported
+  meter-days (`new_stream`, `changed_file`), and one `rerun_needed` line per
+  site and month, e.g. "re-run hmce 2026-10".
+- **Quiet meters:** a meter with no file for 3+ days. It's reported once when
+  it goes quiet and once when it comes back (`quiet_meter`, `meter_back`). If
+  most of a site goes quiet at once, one `site_quiet` line is printed instead.
+
+The baseline for a month is the manifest of its last published import,
+`/var/syncthing/interval-import/manifests/<site>/<YYYY-MM>.json`, which the
+receiver writes. Months imported before manifests existed fall back to the
+state file, `/var/syncthing/.interval-check/state.json`. On its first run the
+check records what's there and reports no late files. Each difference is
+reported once, until a newer import replaces the baseline.
+
+The check is read-only and needs no DB. Each finding is one JSON line with
+`"event":"interval_check"`. The job writes straight to the container's stdout
+(`/proc/1/fd/1`), not through supercronic's logfmt wrapper, so the fields
+reach Loki:
+
+```logql
+{fly_app_name="simt-syncthing-with-cron"} | json | event="interval_check"
+```
+
+To schedule a rerun the check asks for:
+`python3 /app/interval-import/box.py start --month <YYYY-MM>`.
+The code is in the vendored copy, so refresh it with
+`interval-import/sync-from-pythonutils.sh`.
+
 ## Log in to the Host
 
 ```sh
@@ -181,8 +216,8 @@ pins it.
 `FLY_START_TOKEN` (secret) can only start, stop and signal the worker Machine.
 Its caveats are in the pythonutils import README, "Fly worker".
 
-`interval-import/pythonutils/` is a copy of the stdlib-only snapshot and
-manifest code. Refresh it with `interval-import/sync-from-pythonutils.sh`,
+`interval-import/pythonutils/` is a copy of the stdlib-only snapshot,
+manifest and daily-check code. Refresh it with `interval-import/sync-from-pythonutils.sh`,
 never by editing the copies.
 
 The scheduled start runs at 06:30 UTC on the 4th (`30 6 4 * *`) for the
